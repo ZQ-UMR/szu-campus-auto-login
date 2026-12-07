@@ -10,3 +10,6 @@ __pycache__/
 venv/
 *.zip
 .env*
+build/
+dist/
+*.spec

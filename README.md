@@ -1,19 +1,31 @@
 # 深圳大学宿舍校园网自动认证工具
 
-第一次在自己电脑上输入校园网账号和密码，之后在登录 Windows 后自动检查校园门户，必要时自动认证。Python 标准库实现，无第三方 Python 依赖。
+第一次在自己电脑上输入校园网账号和密码，之后在登录 Windows 后自动检查校园门户，必要时自动认证。提供无需安装 Python 的 Windows EXE，也保留 Python 源码安装方式。
 
 这里的“自动联网”指代替手动打开 Dr.COM 网页并提交自己的有效凭据。仍需学校账号和认证，不提供免账号上网，也不保证每个校区、宿舍或网络运营商都适用。
 
 ## 适用环境
 
-- Windows 10/11，Python 3.10 或更高版本，需包含 `pythonw.exe`。
+- Windows 10/11。发行版 EXE 适用于 x64 系统；使用源码时需要 Python 3.10+（含 `pythonw.exe`）。
 - 宿舍墙口通过网线连接电脑的物理以太网卡。
 - 门户使用本项目中的深大 Dr.COM 接口，校园 IPv4 位于 `172.16.0.0/12`。
 - 当前用户具有自己的有效校园网账号，且手动网页登录正常。
 
 不要求特定笔记本型号或 Realtek 网卡。配置时只列出物理以太网卡；有多块时选择插着宿舍网线的那块。Meta、VMware 等虚拟网卡不会作为候选。无线连接、其他学校、不同门户未验证。
 
-## 三步安装
+## 推荐：下载 EXE，无需安装 Python
+
+1. 打开 [Releases 下载页](https://github.com/ZQ-UMR/szu-campus-auto-login/releases/latest)，在 **Assets** 中下载 `SZUCampusAutoLogin-版本号-windows-x64.exe`。不要把页面自动生成的 Source code ZIP 当作 EXE 安装包。
+2. 连好宿舍网线，双击 EXE 打开中文设置窗口，输入自己的校园网账号密码，选择接着宿舍网线的物理有线网卡，点击 **保存并启用**。
+3. 等待约 20 秒，点击 **查看状态**，确认后台进程存在、门户已认证。关闭设置窗口后，后台继续运行。
+
+账号密码不会预填，也不需要发送到聊天。程序复制到 `%LOCALAPPDATA%\SZUCampusAutoLogin\SZUCampusAutoLogin.exe`，建立当前用户登录后的自启动；无需管理员权限。再次双击下载的 EXE 可查询状态、重新配置或卸载。
+
+Release 同时提供附教程的 ZIP 和 `SHA256SUMS.txt`。可在 PowerShell 中运行 `Get-FileHash .\下载的文件.exe -Algorithm SHA256`，与校验文件比较。此社区发行版未进行商业代码签名，Windows 可能提示发布者未知；请核对来源与哈希，自行决定是否运行，不要关闭防火墙、杀毒软件等系统保护。
+
+从安装目录打开设置窗口时，卸载会移除凭据、自启动和日志；正在运行的 EXE 可能被 Windows 锁定而保留，关闭窗口后可手动删除。
+
+## 备选：源码三步安装
 
 1. 安装 [Windows 版 Python](https://www.python.org/downloads/windows/)，启用 Python Launcher 或勾选 **Add Python to PATH**。已有 Python 3.10+ 可跳过。安装完成后重新打开命令窗口。
 2. 从本仓库的 **Code → Download ZIP** 下载并完整解压，例如解压到桌面；不要在 ZIP 内直接运行。连好校园网线，双击 `setup.cmd`，在本机输入自己的账号和密码。密码输入时不显示字符，输入后按回车。有多块物理有线网卡时，按提示选择编号。
@@ -33,6 +45,8 @@
 | 修改密码、换网卡、解除三次拒绝后的暂停 | 双击 `setup.cmd` 重新配置 |
 | 升级 | 下载新版本，双击 `setup.cmd` 重新配置，会替换本工具的旧安装 |
 | 卸载 | 双击 `uninstall.cmd`，按 Y 确认 |
+
+使用 EXE 时，上述操作直接在设置窗口完成；升级时关闭旧设置窗口，再运行新 EXE 并重新配置。后台程序会自动停止并替换，已有 Python 版与 EXE 版共用本工具的安装目录和互斥锁，不并行提交认证。
 
 卸载会停止本工具进程并删除本工具的自启动、凭据和日志，不注销当前校园网会话。同一 Windows 用户仅运行一个实例。不支持同一用户同时用两个账号维护两条校园网连接。
 
@@ -75,7 +89,7 @@
 
 2026-12-07 检查过此前部署的 Realtek/Windows 11 版本：后台进程、自启动、DPAPI 凭据及门户已认证状态正常，历史日志包含“未认证 → 恢复并经门户验证成功”。
 
-开源版保留上述逻辑，并增加物理有线网卡选择、通用 Python 启动和异常退避等待。自动测试使用虚拟凭据和模拟响应；DPAPI 测试在 Windows 当前用户下执行。**尚未在第二台电脑上执行完整安装与真实断线重连测试**。接口可能随学校系统调整，不能保证每次重启或恢复都重新认证。
+开源版保留上述逻辑，并增加物理有线网卡选择、通用 Python 启动和异常退避等待。EXE 版增加中文设置界面、独立后台进程和 EXE 自启动。自动测试使用虚拟凭据和模拟响应；安装测试使用临时目录和模拟系统命令。EXE 检查覆盖窗口初始化、密码掩码、DPAPI、临时目录内的真实安装与快捷方式创建，以及子进程在父进程退出后继续运行。检查过程不读取真实凭据、不访问门户、不改变真实自启动。**尚未在第二台电脑上执行完整安装与真实断线重连测试**。接口可能随学校系统调整，不能保证每次重启或恢复都重新认证。
 
 开发者执行：
 
@@ -84,6 +98,23 @@ py -3 -m unittest discover -s tests -v
 ```
 
 测试不会发送真实认证请求，不会修改本机安装和自启动。首次验收先检查 `status.cmd`；如需主动注销、断网或重启测试，应由使用者在电脑旁自行安排并保留手动网页登录途径。
+
+## 从源码构建 EXE
+
+Windows 开发环境中执行（只需开发者安装 Python）：
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements-build.txt
+.\.venv\Scripts\python.exe tools/build_exe.py
+.\.venv\Scripts\python.exe tools/smoke_exe.py dist/SZUCampusAutoLogin.exe
+```
+
+程序内的隐藏 `run` 参数用于自启动；不带参数双击时进入设置窗口。窗口不会读取或显示保存的账号密码。PyInstaller 独立子进程通过 `PYINSTALLER_RESET_ENVIRONMENT=1` 保留自身资源，避免关闭设置窗口后后台依赖被清理，见 [PyInstaller 官方说明](https://pyinstaller.org/en/stable/common-issues-and-pitfalls.html#using-sys-executable-to-spawn-subprocesses-that-outlive-the-application-process-implementing-application-restart)。
+
+仓库更新 `VERSION` 后，GitHub Actions 在 Windows x64 上运行测试、构建及 EXE 检查，然后创建对应版本的公开 Release 并上传附件。后续版本须同步更新 `RELEASE_NOTES.md`，已发布版本号不可重复使用。构建失败时不会发布该版本。二进制不纳入 Git 源码历史。
+
+EXE 内置 Python、Tcl/Tk 和 PyInstaller 引导程序的许可声明，可在设置窗口点击“开源许可”查看。Release 同时附带 `THIRD_PARTY_LICENSES.txt`。运行时组件适用各自许可证，本仓库自身实现的 MIT 许可不替代这些声明。
 
 ## 来源与开源
 

@@ -31,6 +31,27 @@ PORTAL = 'http://172.30.255.42:801/eportal/portal/login'
 ADAPTER = 'Realtek PCIe GbE Family Controller'
 PROBES = ('www.baidu.com', 'cn.bing.com')
 LOG = logging.getLogger('campus')
+EXE_NAME = 'SZUCampusAutoLogin.exe'
+
+
+def frozen():
+    return bool(getattr(sys, 'frozen', False))
+
+
+def worker_command():
+    if frozen():
+        return [str(APP / EXE_NAME), 'run']
+    return [str(Path(sys.executable).with_name('pythonw.exe')),
+            str(APP / 'campus_login.py'), 'run']
+
+
+def start_worker():
+    environment = dict(os.environ)
+    if frozen():
+        # The new onefile process must keep its own resources after the GUI exits.
+        environment['PYINSTALLER_RESET_ENVIRONMENT'] = '1'
+    subprocess.Popen(worker_command(), env=environment,
+                     creationflags=subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP)
 
 
 class Blob(ctypes.Structure):
@@ -110,8 +131,7 @@ def physical_ip():
     return None
 
 
-def choose_adapter():
-    """Persist a physical Ethernet GUID, never a default route or a current IP."""
+def list_adapters():
     command = ("[Console]::OutputEncoding=[System.Text.Encoding]::UTF8;"
                "@(Get-NetAdapter -Physical | Where-Object { $_.MediaType -eq '802.3' } | "
                "Select-Object Name,InterfaceDescription,@{n='Guid';e={[string]$_.InterfaceGuid}}) | "
@@ -120,6 +140,12 @@ def choose_adapter():
     adapters = json.loads(value) if value else []
     if isinstance(adapters, dict):
         adapters = [adapters]
+    return adapters
+
+
+def choose_adapter():
+    """Persist a physical Ethernet GUID, never a default route or a current IP."""
+    adapters = list_adapters()
     if not adapters:
         raise RuntimeError('No physical Ethernet adapter found. Connect the campus cable first.')
     print('Physical Ethernet adapters (virtual adapters are excluded):')
@@ -338,17 +364,23 @@ def install():
     subprocess.run(['icacls.exe', str(APP), '/inheritance:r', '/grant:r',
                     '*' + sid + ':(OI)(CI)F', '*S-1-5-18:(OI)(CI)F'],
                    check=True, capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
-    target = APP / 'campus_login.py'
-    if Path(__file__).resolve() != target.resolve():
-        shutil.copy2(__file__, target)
-    pythonw = Path(sys.executable).with_name('pythonw.exe')
-    if not pythonw.exists():
+    if not frozen() and not Path(sys.executable).with_name('pythonw.exe').exists():
         raise RuntimeError('pythonw.exe is missing')
+    stop_worker()
+    if frozen():
+        target = APP / EXE_NAME
+        if Path(sys.executable).resolve() != target.resolve():
+            shutil.copy2(sys.executable, target)
+    else:
+        target = APP / 'campus_login.py'
+        if Path(__file__).resolve() != target.resolve():
+            shutil.copy2(__file__, target)
     link = startup_link()
     link.parent.mkdir(parents=True, exist_ok=True)
-    args = subprocess.list2cmdline([str(target), 'run'])
+    command = worker_command()
+    args = subprocess.list2cmdline(command[1:])
     powershell('$w=New-Object -ComObject WScript.Shell; $s=$w.CreateShortcut(' +
-               ps_quote(link) + '); $s.TargetPath=' + ps_quote(pythonw) +
+               ps_quote(link) + '); $s.TargetPath=' + ps_quote(command[0]) +
                '; $s.Arguments=' + ps_quote(args) + '; $s.WorkingDirectory=' +
                ps_quote(APP) + '; $s.WindowStyle=7; $s.Save()')
     print('Installed for the current Windows user. No credentials means no login attempts.')
@@ -364,34 +396,40 @@ def configure():
     if not username or not password or any(c in username for c in '\r\n'):
         raise ValueError('Username and password must be non-empty')
     settings = choose_adapter()
-    install()
-    if worker_pids():
-        stop_worker()
+    save_configuration(username, password, settings)
+    print('Saved and started in background. Run status.cmd to inspect results.')
+
+
+def save_configuration(username, password, settings):
+    if not username.strip() or not password or any(c in username for c in '\r\n'):
+        raise ValueError('Invalid credentials')
+    guid = settings.get('adapter_guid', '')
+    if not isinstance(guid, str) or not re.fullmatch(r'\{?[0-9a-fA-F-]{36}\}?', guid):
+        raise ValueError('Invalid adapter selection')
     encrypted = protect(json.dumps({'username': username, 'password': password},
                                   ensure_ascii=False).encode('utf-8'))
+    install()
     atomic_write(CONFIG, encrypted.hex())
     atomic_write(SETTINGS, json.dumps(settings))
     PAUSED.unlink(missing_ok=True)
     STAMP.unlink(missing_ok=True)
-    subprocess.Popen([str(Path(sys.executable).with_name('pythonw.exe')),
-                      str(APP / 'campus_login.py'), 'run'],
-                     creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP)
-    print('Saved and started in background. Run status.cmd to inspect results.')
+    start_worker()
 
 
 def worker_pids():
-    # Only match this exact installed script, interpreter family and run argument.
+    # Match exact installed paths and run argument, including onefile parent/child.
     target = str(APP / 'campus_login.py')
     expr = ("Get-CimInstance Win32_Process | Where-Object { "
-            "$_.Name -in @('python.exe','pythonw.exe') -and "
-            "$_.CommandLine -and $_.CommandLine.Contains(" + ps_quote(target) + ") -and "
+            "(($_.Name -in @('python.exe','pythonw.exe') -and "
+            "$_.CommandLine -and $_.CommandLine.Contains(" + ps_quote(target) + ")) -or "
+            "$_.ExecutablePath -eq " + ps_quote(APP / EXE_NAME) + ") -and "
             "$_.CommandLine -match '\\brun\\s*$' } | Select-Object -ExpandProperty ProcessId")
     return [int(x) for x in powershell(expr).splitlines() if x.strip().isdigit()]
 
 
 def stop_worker():
     for pid in worker_pids():
-        subprocess.run(['taskkill.exe', '/PID', str(pid), '/F'],
+        subprocess.run(['taskkill.exe', '/PID', str(pid), '/T', '/F'],
                        capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
 
 
@@ -403,6 +441,12 @@ def uninstall():
                  'last-attempt', 'last-attempt.tmp', 'campus.log', 'campus.log.1',
                  'campus.log.2', 'campus_login.py'):
         (APP / name).unlink(missing_ok=True)
+    # Windows locks an executable while its settings window is open. Credentials
+    # and startup are already removed; allow the user to delete the inert EXE later.
+    try:
+        (APP / EXE_NAME).unlink(missing_ok=True)
+    except PermissionError:
+        print('Close this window before deleting the remaining installed EXE.')
     print('Removed startup entry, worker, encrypted credentials and logs.')
 
 

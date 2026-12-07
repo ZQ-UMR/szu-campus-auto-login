@@ -1,0 +1,45 @@
+name: Build and publish Windows EXE
+on:
+  push:
+    branches: [main]
+    paths: [VERSION]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: windows-exe-release
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          architecture: x64
+      - run: python -m unittest discover -s tests -v
+      - run: python -m pip install -r requirements-build.txt
+      - name: Build and smoke test EXE
+        shell: pwsh
+        run: ./build.ps1
+      - name: Prepare release files
+        shell: pwsh
+        run: |
+          $version = (Get-Content VERSION -Raw).Trim()
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid version' }
+          $exe = "SZUCampusAutoLogin-$version-windows-x64.exe"
+          Move-Item -LiteralPath dist/SZUCampusAutoLogin.exe -Destination "dist/$exe"
+          $hash = (Get-FileHash -LiteralPath "dist/$exe" -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $exe" | Set-Content -LiteralPath dist/SHA256SUMS.txt -Encoding ascii
+          Compress-Archive -LiteralPath "dist/$exe", dist/THIRD_PARTY_LICENSES.txt, README.md, LICENSE, NOTICE.md -DestinationPath "dist/SZUCampusAutoLogin-$version-windows-x64.zip"
+          "RELEASE_TAG=v$version" >> $env:GITHUB_ENV
+      - name: Publish GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create $env:RELEASE_TAG --target $env:GITHUB_SHA --title "校园网自动认证 $env:RELEASE_TAG（Windows 免 Python 版）" --notes-file RELEASE_NOTES.md dist/*.exe dist/*.zip dist/SHA256SUMS.txt dist/THIRD_PARTY_LICENSES.txt
+          if ($LASTEXITCODE -ne 0) { throw 'Release publishing failed' }
