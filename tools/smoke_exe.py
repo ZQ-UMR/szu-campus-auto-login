@@ -10,7 +10,10 @@ import time
 with tempfile.TemporaryDirectory(prefix='szu-exe-smoke-') as directory:
     report = Path(directory) / 'report.json'
     result = subprocess.run([str(Path(sys.argv[1]).resolve()), 'self-test', str(report)], timeout=90)
-    assert result.returncode == 0, 'EXE failed'
+    if result.returncode != 0:
+        if report.exists():
+            print(report.read_text('utf-8'))
+        raise AssertionError('EXE failed with exit code ' + str(result.returncode))
     data = json.loads(report.read_text('utf-8'))
     assert data['ok'] and data['frozen'] and data['password_masked'] and data['dpapi']
     assert data['isolated_shortcut']

@@ -112,7 +112,7 @@ python -m venv .venv
 
 程序内的隐藏 `run` 参数用于自启动；不带参数双击时进入设置窗口。窗口不会读取或显示保存的账号密码。PyInstaller 独立子进程通过 `PYINSTALLER_RESET_ENVIRONMENT=1` 保留自身资源，避免关闭设置窗口后后台依赖被清理，见 [PyInstaller 官方说明](https://pyinstaller.org/en/stable/common-issues-and-pitfalls.html#using-sys-executable-to-spawn-subprocesses-that-outlive-the-application-process-implementing-application-restart)。
 
-仓库更新 `VERSION` 后，GitHub Actions 在 Windows x64 上运行测试、构建及 EXE 检查，然后创建对应版本的公开 Release 并上传附件。后续版本须同步更新 `RELEASE_NOTES.md`，已发布版本号不可重复使用。构建失败时不会发布该版本。二进制不纳入 Git 源码历史。
+仓库更新 `VERSION` 或发行工作流后，GitHub Actions 在 Windows x64 上运行测试、构建及 EXE 检查，然后创建对应版本的公开 Release 并上传附件。后续版本须同步更新 `RELEASE_NOTES.md`，已发布版本号不可重复使用，也不会自动覆盖。构建失败时不会发布该版本。二进制不纳入 Git 源码历史。
 
 EXE 内置 Python、Tcl/Tk 和 PyInstaller 引导程序的许可声明，可在设置窗口点击“开源许可”查看。Release 同时附带 `THIRD_PARTY_LICENSES.txt`。运行时组件适用各自许可证，本仓库自身实现的 MIT 许可不替代这些声明。
 

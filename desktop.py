@@ -43,7 +43,8 @@ def self_test(report, child=False):
                 "$w=New-Object -ComObject WScript.Shell; $s=$w.CreateShortcut(" +
                 core.ps_quote(core.startup_link()) +
                 "); $s | Select-Object TargetPath,Arguments | ConvertTo-Json -Compress"))
-            assert Path(shortcut['TargetPath']) == core.APP / core.EXE_NAME
+            # Windows Script Host may expand an 8.3 TEMP path to its long form.
+            assert os.path.samefile(shortcut['TargetPath'], core.APP / core.EXE_NAME)
             assert shortcut['Arguments'] == 'run'
             shortcut_verified = True
             command = [str(core.APP / core.EXE_NAME)]
@@ -74,6 +75,12 @@ if __name__ == '__main__':
     try:
         main()
     except Exception as error:
+        if len(sys.argv) == 3 and sys.argv[1] in ('self-test', 'smoke-child'):
+            # Only this isolated test mode includes a traceback; it never handles
+            # real credentials or portal requests. Normal UI/worker errors stay redacted.
+            import traceback
+            Path(sys.argv[2]).write_text(json.dumps({'ok': False, 'error': type(error).__name__,
+                                                     'traceback': traceback.format_exc()}), encoding='utf-8')
         if len(sys.argv) == 1:
             import ctypes
             ctypes.windll.user32.MessageBoxW(None, '程序未能启动（' + type(error).__name__ + '）。',
