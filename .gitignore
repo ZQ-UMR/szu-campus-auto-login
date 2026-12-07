@@ -1,0 +1,12 @@
+# Local runtime data must never be published, even when DPAPI encrypted.
+credentials.json*
+settings.json*
+campus.log*
+authentication-paused
+last-attempt*
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.zip
+.env*
